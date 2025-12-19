@@ -1,0 +1,202 @@
+-- ============================================================
+-- PLAYER ESP SYSTEM - BLAU (OHNE HEALTH BAR & 2D BOX)
+-- ============================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- Farbpalette (Nur Blau)
+local COLORS = {
+    HighlightColor = Color3.fromRGB(50, 150, 255),  -- Blau
+    NameColor = Color3.fromRGB(150, 200, 255),      -- Hellblau
+    DistanceColor = Color3.fromRGB(100, 180, 255)   -- Mittelblau
+}
+
+-- ESP Storage
+local ESPObjects = {}
+
+-- Funktion zum Erstellen eines ESP für einen Spieler
+local function createESP(player)
+    if player == LocalPlayer then return end
+    if ESPObjects[player] then return end
+    
+    -- Highlight für 3D Glow
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "PlayerESP"
+    highlight.Adornee = nil
+    highlight.FillColor = COLORS.HighlightColor
+    highlight.OutlineColor = COLORS.HighlightColor
+    highlight.FillTransparency = 0.5
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = game:GetService("CoreGui")
+    
+    -- BillboardGui für Name und Info
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "ESP_Billboard"
+    billboard.Adornee = nil
+    billboard.Size = UDim2.new(0, 200, 0, 50)
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Parent = game:GetService("CoreGui")
+    
+    -- Name Label
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Name = "NameLabel"
+    nameLabel.Size = UDim2.new(1, 0, 0, 25)
+    nameLabel.Position = UDim2.new(0, 0, 0, 0)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Text = player.Name
+    nameLabel.TextColor3 = COLORS.NameColor
+    nameLabel.TextSize = 16
+    nameLabel.Font = Enum.Font.GothamBold
+    nameLabel.TextStrokeTransparency = 0.5
+    nameLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    nameLabel.Parent = billboard
+    
+    -- Distance Label
+    local distanceLabel = Instance.new("TextLabel")
+    distanceLabel.Name = "DistanceLabel"
+    distanceLabel.Size = UDim2.new(1, 0, 0, 20)
+    distanceLabel.Position = UDim2.new(0, 0, 0, 25)
+    distanceLabel.BackgroundTransparency = 1
+    distanceLabel.Text = "0m"
+    distanceLabel.TextColor3 = COLORS.DistanceColor
+    distanceLabel.TextSize = 14
+    distanceLabel.Font = Enum.Font.Gotham
+    distanceLabel.TextStrokeTransparency = 0.5
+    distanceLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    distanceLabel.Parent = billboard
+    
+    -- Speichere ESP Objekte
+    ESPObjects[player] = {
+        Highlight = highlight,
+        Billboard = billboard,
+        NameLabel = nameLabel,
+        DistanceLabel = distanceLabel,
+        Player = player
+    }
+end
+
+-- Funktion zum Entfernen eines ESP
+local function removeESP(player)
+    local esp = ESPObjects[player]
+    if not esp then return end
+    
+    if esp.Highlight then esp.Highlight:Destroy() end
+    if esp.Billboard then esp.Billboard:Destroy() end
+    
+    ESPObjects[player] = nil
+end
+
+-- Funktion zum Aktualisieren eines ESP
+local function updateESP(player)
+    local esp = ESPObjects[player]
+    if not esp then return end
+    
+    local character = player.Character
+    if not character then
+        esp.Highlight.Adornee = nil
+        esp.Billboard.Adornee = nil
+        return
+    end
+    
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    
+    if not humanoid or not rootPart then
+        esp.Highlight.Adornee = nil
+        esp.Billboard.Adornee = nil
+        return
+    end
+    
+    -- Update Highlight
+    esp.Highlight.Adornee = character
+    
+    -- Update Billboard
+    esp.Billboard.Adornee = rootPart
+    
+    -- Update Distance
+    local localChar = LocalPlayer.Character
+    if localChar and localChar:FindFirstChild("HumanoidRootPart") then
+        local distance = (localChar.HumanoidRootPart.Position - rootPart.Position).Magnitude
+        esp.DistanceLabel.Text = math.floor(distance) .. "m"
+        
+        -- Aktiv/Deaktiviert basierend auf Entfernung
+        esp.Billboard.Enabled = distance < 500
+        esp.Highlight.Enabled = distance < 500
+        
+        -- Transparenz basierend auf Entfernung (optional, bleibt blau)
+        local alpha = math.clamp(1 - (distance / 500), 0.3, 1)
+        esp.Highlight.FillTransparency = 1 - (alpha * 0.5)  -- Füllung etwas transparenter
+        esp.Highlight.OutlineTransparency = 1 - alpha       -- Outline weniger transparent
+    end
+end
+
+-- Event Handlers
+Players.PlayerAdded:Connect(function(player)
+    createESP(player)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    removeESP(player)
+end)
+
+-- Initial ESP für alle Spieler
+for _, player in pairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        createESP(player)
+    end
+end
+
+-- Update Loop
+RunService.RenderStepped:Connect(function()
+    for player, esp in pairs(ESPObjects) do
+        if player and player.Parent then
+            updateESP(player)
+        else
+            removeESP(player)
+        end
+    end
+end)
+
+-- Cleanup beim Character Respawn
+LocalPlayer.CharacterAdded:Connect(function()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and not ESPObjects[player] then
+            createESP(player)
+        end
+    end
+end)
+
+print("=========================================")
+print("👁️ PLAYER ESP AKTIVIERT")
+print("🔵 Farbe: Blau (konstant)")
+print("📊 Features:")
+print("  • 3D Highlight Glow (immer blau)")
+print("  • Spielername")
+print("  • Entfernung in Metern")
+print("  • Transparenz basierend auf Entfernung")
+print("  • OHNE Health Bar")
+print("  • OHNE 2D Box")
+print("=========================================")
+
+-- Return für andere Scripts
+return {
+    enabled = true,
+    removeAll = function()
+        for player, _ in pairs(ESPObjects) do
+            removeESP(player)
+        end
+    end,
+    toggle = function()
+        for _, esp in pairs(ESPObjects) do
+            esp.Highlight.Enabled = not esp.Highlight.Enabled
+            esp.Billboard.Enabled = not esp.Billboard.Enabled
+        end
+    end
+}
